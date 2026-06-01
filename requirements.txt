@@ -1,0 +1,10 @@
+PyQt5
+PyQtChart
+pandas
+numpy
+PyYAML
+python-dotenv
+requests
+scikit-learn
+pyupbit
+# openvino>=2023.0   # (선택) AI IR 모델 사용 시

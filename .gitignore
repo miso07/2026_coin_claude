@@ -1,0 +1,59 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# __pycache__
+*.pyc
+*.pyo
+
+# Databases (런타임 데이터 — 저장소에 커밋 금지)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs
+logs/*.log
+.hermes/logs/*.log
+
+# Temporary files
+*.tmp
+*.temp
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# IDE / editor
+.idea/
+.vscode/
+*.swp
+
+# MCP client cache
+mcp-client/cache/
+
+# Build / distribution
+build/
+dist/
+*.egg-info/
+
+소스백업/
+최초백업/
+.claude/
+DB Browser for SQLite/
+
+.env
+
+
+# __pycache__
+__pycache__/
+*.pyc
+*.pyo

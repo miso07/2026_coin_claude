@@ -1,0 +1,125 @@
+# ════════════════════════════════════════════════════════════════════
+#  Upbit Golden Hour Scalper - 전략 설정 (config.yaml)
+#  값은 .env 의 일부 변수로도 오버라이드됩니다.
+# ════════════════════════════════════════════════════════════════════
+
+mode:
+  paper_trading: true          # true=모의투자, false=실거래(업비트 API 키 필요)
+  # ⚠ initial_balance / max_total_investment 는 .env 의 TRADE_BUDGET_KRW(기본 5만원)로
+  #   덮어쓰입니다. 예산은 .env 에서 관리하세요. 아래 값은 .env 미설정 시의 참고용.
+  initial_balance: 1000000     # (override) 모의투자 초기 자본(KRW)
+  max_total_investment: 1000000 # (override) 전략 전체 투입 상한(KRW)
+
+exchange:
+  fee_rate: 0.0005             # 업비트 원화마켓 수수료 (0.05%)
+  slippage_rate: 0.0005        # 시장가 체결 슬리피지 가정(편도). 페이퍼 체결가·익절 임계에 반영
+  min_order_krw: 5000          # 업비트 최소 주문금액
+  ohlcv_cache_sec: 2.0         # 1분봉 단기 캐시(초): 한 루프 내 중복 조회 방지(REST 호출·rate-limit 절감)
+
+# ── 감시 유니버스 ──
+universe:
+  # 비워두면 거래대금 상위 종목을 자동 선정
+  watch_markets: []            # 예: ["KRW-BTC", "KRW-XRP", "KRW-SOL", "KRW-DOGE"]
+  auto_top_n: 25               # watch_markets 비었을 때 거래대금 상위 N개 자동 편입
+  exclude: ["KRW-BTC", "KRW-ETH"]  # 변동성 낮은 메이저 제외(원하면 비우기)
+
+# ── 골든아워(09:00 업비트 등락률 초기화 / 매크로 시간대) ──
+golden_hour:
+  enabled: true
+  windows:                     # HH:MM-HH:MM (한국시간) - 이 구간에 공격성 상향
+    - "09:00-10:00"            # 업비트 09시 초기화 경마장
+    - "22:30-24:00"            # 미국장 개장/지표
+  threshold_relax: 0.05        # 골든아워에는 진입 임계값 완화(점수 -0.05)
+  only_golden_hour: false      # true면 골든아워 외에는 신규 진입 금지
+
+# ── 스캐너(섹터 대장 탐색) ──
+scanner:
+  refresh_sec: 3               # 스캔/매매 루프 주기(초)
+  momentum_lookback_sec: 60    # 단기 모멘텀 측정 윈도우(초)
+  min_change_rate: 0.005       # 신규 진입 후보 최소 전일대비 등락률(0.5%)
+  min_trade_price_24h: 5.0e+9  # 최소 24h 거래대금(유동성 필터, 50억)
+  top_candidates: 5            # 캔들 정밀확인 대상 상위 후보 수
+
+# ── 점수 가중치(정밀 확인용, 1분봉 지표 기반) ──
+scoring:
+  weight_ai: 0.30
+  weight_rsi: 0.20
+  weight_bb: 0.15
+  weight_stoch: 0.15
+  weight_volume: 0.10
+  weight_macd: 0.10
+  entry_threshold: 0.70        # 0.68→0.70: 진입 남발 억제하되 거래 기회는 너무 줄지 않게 균형
+  min_ai_prob: 0.50
+  trend_penalty: 0.15
+  obi_bonus: 0.08              # 호가 매수우위 가점(板読み 강화: 0.05→0.08)
+  obi_threshold: 0.35
+  require_uptrend: true        # 상승추세/횡보에서만 진입 — 하락추세 낙하매수 차단
+  uptrend_min_slope: -0.0005   # 이 기울기 이상이면 '추세 유효'로 간주(약한 음봉 허용)
+  # ── cis 순응매매(순응/돌파) 모드 ──
+  mode: momentum               # momentum=cis식 순응/돌파(강세 매수) | reversion=기존 눌림목(과매도 매수)
+  breakout_bonus: 0.05         # 직전 N봉 고점 돌파 시 가점(신고가 매수)
+  breakout_lookback: 20        # 돌파 판정 룩백(봉)
+  taker_flow_enabled: true     # 체결강도(공격적 매수/매도 비율) 반영 — 板読み 근사(체결틱 1회 추가조회)
+  taker_ticks: 50              # 체결강도 계산용 최근 체결 틱 수
+  taker_bonus: 0.05            # 매수세 우위 시 가점 / 매도세 우위 시 동일폭 감점
+  taker_threshold: 0.55        # 공격적 매수 비중 이 이상이면 매수세 우위
+  taker_weak: 0.40             # 이 이하이면 매도세 우위 → 감점
+
+# ── 청산/리스크 ──
+# [튜닝 근거] 제미나이 버전 실거래 365건 분석: 평균이익 +0.87% < 평균손실 -1.09% (R:R 역전)
+#   → 손익비를 약 2:1로 교정. 손절은 타이트하게, 익절은 충분히 먹고 트레일링은 '늦게' 발동.
+exit:
+  fee_aware_exits: true        # 익절·트레일링 임계에 왕복 수수료+슬리피지를 더해 '실현 후 순익'을 보장
+  dynamic_stoploss: true
+  stoploss_atr_multiplier: 1.2
+  stop_loss_min: -0.004        # 최소 손절폭 -0.4% (타이트)
+  stop_loss_max: -0.006        # 최대 손절폭 -0.6% (변동성 큰 종목도 -0.6%로 제한)
+  stop_loss: -0.005            # 고정모드 시 손절폭 -0.5%
+  take_profit: 0.012           # 1차 익절 +1.2% (트레일링 발동 기준점이기도 함 → 이만큼 먹고 나서 보호)
+  strong_take_profit: 0.020    # 강력 익절 +2.0%
+  trailing_stop: true
+  trailing_stop_pct: 0.005     # 고점 대비 -0.5% 밀리면 청산(+1.2% 도달 후 발동 → 최소 +0.7%대 확보)
+  max_hold_minutes: 30         # 보유 시간 초과 강제 청산
+  rsi_overbought: 70
+  mfi_overbought: 80
+  ai_weakening: 0.50
+  defensive_ai_low: 0.40
+  defensive_rsi_high: 75
+  extreme_ai_low: 0.30
+  extreme_rsi_high: 85
+
+risk:
+  per_trade_krw: 200000        # 1회 진입 금액 (.env TRADE_BUDGET_KRW 보다 크면 예산으로 자동 축소)
+  position_size_pct: 1.0
+  max_concurrent: 3            # 동시 보유 종목 수
+  max_daily_loss: -0.03        # 일일 최대 손실 -3% (도달 시 당일 중단)
+  target_daily_profit: 0.02    # 일일 목표 +2% (도달 시 당일 보존 중단)
+  max_daily_trades: 40         # 60→40: 과매매 억제(제미나이는 하루 365건 → 시간당 16회)
+  max_consecutive_losses: 5
+  cooldown_minutes: 30
+  stoploss_cooldown_minutes: 5 # 3→5: 손절 직후 재진입(휘청임) 방지 강화
+  crash_detection_pct: -0.05   # 5분 -5% 급락 감지
+  crash_pause_minutes: 30
+
+schedule:
+  health_check_interval: 60
+  low_liquidity_hours: ["03:00-05:00"]  # 새벽 저유동성 진입 제한
+
+# ── 장승 통합 대시보드: 전략 플래너 ──
+planner:
+  use_llm: false               # true면 .env LLM_API_KEY로 LLM 플래너 호출(실패 시 규칙기반 폴백)
+  refresh_sec: 60              # LLM 호출 주기(초)
+  apply_suspend: true          # 플래너가 위험(suspend)으로 판단 시 신규 진입 보류(안전 목적)
+
+# ── 테마(섹터) 분류 — theme_engine.py 기본맵 사용. 필요시 아래에 코인→섹터 오버라이드 ──
+theme:
+  sector_map: {}               # 예: {"KRW-SUI": "메이저", "KRW-MEW": "밈"}
+
+ai:
+  use_openvino: false          # OpenVINO IR 모델 사용 여부
+  model_xml: "model.xml"
+  lookback_window: 60
+
+logging:
+  level: "INFO"
+  db_path: "logs/upbit_scalper.db"
